@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NetWatch — Live Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #050a14;
+    --surface: #0c1628;
+    --surface2: #111d35;
+    --border: #1e3054;
+    --nokia-blue: #005AFF;
+    --nokia-blue-dim: rgba(0, 90, 255, 0.15);
+    --accent-cyan: #00d4ff;
+    --accent-green: #00e676;
+    --accent-red: #ff3d57;
+    --accent-amber: #ffb300;
+    --text-primary: #e8f0ff;
+    --text-secondary: #6b85b0;
+    --text-dim: #374f70;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid scan lines overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 90, 255, 0.015) 2px,
+      rgba(0, 90, 255, 0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 32px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5, 10, 20, 0.95);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(12px);
+  }
+
+  .logo-area {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .nokia-wordmark {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.15em;
+    color: var(--text-primary);
+    text-transform: uppercase;
+  }
+
+  .logo-sep {
+    width: 1px;
+    height: 24px;
+    background: var(--border);
+  }
+
+  .product-name {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--nokia-blue);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  nav {
+    display: flex;
+    gap: 4px;
+  }
+
+  nav a {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 7px 16px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    transition: all 0.2s;
+  }
+
+  nav a:hover { color: var(--text-primary); border-color: var(--border); }
+  nav a.active {
+    color: var(--nokia-blue);
+    border-color: var(--nokia-blue);
+    background: var(--nokia-blue-dim);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent-green);
+    letter-spacing: 0.08em;
+  }
+
+  .pulse-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  .clock {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  /* ── MAIN ── */
+  main {
+    padding: 28px 32px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .page-title {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .page-heading {
+    font-size: 26px;
+    font-weight: 300;
+    color: var(--text-primary);
+    margin-bottom: 28px;
+    letter-spacing: -0.02em;
+  }
+
+  /* ── STATUS BAR ── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 20px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    margin-bottom: 24px;
+    transition: border-color 0.4s;
+  }
+
+  .status-bar.connected { border-left: 3px solid var(--accent-green); }
+  .status-bar.disconnected { border-left: 3px solid var(--accent-red); }
+
+  .status-indicator {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .status-label {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+  }
+
+  .status-label.connected { color: var(--accent-green); }
+  .status-label.disconnected { color: var(--accent-red); animation: blink 0.8s step-end infinite; }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .status-meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-left: auto;
+  }
+
+  .status-meta span { color: var(--text-secondary); margin-left: 8px; }
+
+  /* ── KPI CARDS ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--nokia-blue);
+    opacity: 0.6;
+  }
+
+  .kpi-card.good::before { background: var(--accent-green); }
+  .kpi-card.warn::before { background: var(--accent-amber); }
+  .kpi-card.bad::before { background: var(--accent-red); }
+
+  .kpi-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .kpi-unit {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-left: 2px;
+  }
+
+  .kpi-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  /* ── CHARTS ── */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+  }
+
+  .chart-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .chart-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  .chart-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 2px;
+    background: var(--nokia-blue-dim);
+    color: var(--nokia-blue);
+    border: 1px solid rgba(0, 90, 255, 0.3);
+  }
+
+  canvas { max-width: 100%; }
+
+  /* ── EVENTS TABLE ── */
+  .events-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 20px;
+  }
+
+  .events-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .events-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+
+  .events-count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent-amber);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  th {
+    text-align: left;
+    padding: 8px 12px;
+    color: var(--text-dim);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid rgba(30, 48, 84, 0.5);
+    vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  .duration-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .duration-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .duration-fill {
+    height: 100%;
+    background: var(--accent-red);
+    border-radius: 2px;
+    transition: width 0.4s;
+  }
+
+  .no-events {
+    text-align: center;
+    padding: 32px;
+    color: var(--text-dim);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    padding: 16px 32px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    position: relative;
+    z-index: 1;
+  }
+
+  .target-ip { color: var(--nokia-blue); }
+
+  @media (max-width: 900px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .charts-grid { grid-template-columns: 1fr; }
+    main { padding: 20px 16px; }
+    header { padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-area">
+    <span class="nokia-wordmark">Nokia</span>
+    <div class="logo-sep"></div>
+    <span class="product-name">NetWatch · Network Monitor</span>
+  </div>
+  <nav>
+    <a href="/" class="active">Dashboard</a>
+    <a href="/analysis">Analysis</a>
+    <a href="/metrics">Metrics</a>
+  </nav>
+  <div class="header-right">
+    <div class="live-badge">
+      <div class="pulse-dot"></div>
+      LIVE
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<main>
+  <div class="page-title">Network Operations Center</div>
+  <div class="page-heading">Live Monitoring Dashboard</div>
+
+  <!-- Status Bar -->
+  <div class="status-bar" id="statusBar">
+    <div class="status-indicator" id="statusDot"></div>
+    <div class="status-label" id="statusLabel">INITIALIZING</div>
+    <div class="status-meta">
+      TARGET <span id="targetIp">--</span> &nbsp;|&nbsp;
+      UPTIME <span id="uptimeStat">--%</span> &nbsp;|&nbsp;
+      LOSS <span id="lossStat">--%</span>
+    </div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card" id="latCard">
+      <div class="kpi-label">Avg Latency</div>
+      <div class="kpi-value" id="avgLat">--<span class="kpi-unit">ms</span></div>
+      <div class="kpi-sub" id="latRange">min -- / max --</div>
+    </div>
+    <div class="kpi-card" id="jitterCard">
+      <div class="kpi-label">Jitter</div>
+      <div class="kpi-value" id="jitter">--<span class="kpi-unit">ms</span></div>
+      <div class="kpi-sub">Network stability</div>
+    </div>
+    <div class="kpi-card" id="lossCard">
+      <div class="kpi-label">Packet Loss</div>
+      <div class="kpi-value" id="lossVal">--<span class="kpi-unit">%</span></div>
+      <div class="kpi-sub" id="lossFrac">-- / -- packets</div>
+    </div>
+    <div class="kpi-card" id="qualCard">
+      <div class="kpi-label">Quality Score</div>
+      <div class="kpi-value" id="qualScore">--<span class="kpi-unit">/100</span></div>
+      <div class="kpi-sub" id="qualLabel">Calculating…</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-header">
+        <span class="chart-title">Latency — Real-time (ms)</span>
+        <span class="chart-badge">200 samples</span>
+      </div>
+      <canvas id="latencyChart" height="110"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <span class="chart-title">Packet Status</span>
+        <span class="chart-badge" id="lossChartBadge">Live</span>
+      </div>
+      <canvas id="lossChart" height="110"></canvas>
+    </div>
+  </div>
+
+  <!-- Recent Events -->
+  <div class="events-card">
+    <div class="events-header">
+      <span class="events-title">Recent Interruption Events</span>
+      <span class="events-count" id="eventsCount">0 events</span>
+    </div>
+    <div id="eventsBody">
+      <div class="no-events">No interruptions recorded yet</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>Nokia Industrial Network Monitor · Internal Use Only</span>
+  <span>Target: <span class="target-ip" id="footerIp">--</span> · Polling 500ms</span>
+</footer>
+
+<script>
+// Clock
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Charts setup
+const chartDefaults = {
+  responsive: true,
+  animation: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: {
+      ticks: { color: '#374f70', font: { family: 'IBM Plex Mono', size: 9 }, maxTicksLimit: 6 },
+      grid: { color: 'rgba(30,48,84,0.5)' }
+    },
+    y: {
+      ticks: { color: '#374f70', font: { family: 'IBM Plex Mono', size: 9 } },
+      grid: { color: 'rgba(30,48,84,0.5)' }
+    }
+  }
+};
+
+const latencyChart = new Chart(document.getElementById('latencyChart'), {
+  type: 'line',
+  data: { labels: [], datasets: [{
+    label: 'Latency',
+    data: [],
+    borderColor: '#005AFF',
+    backgroundColor: 'rgba(0,90,255,0.07)',
+    borderWidth: 1.5,
+    pointRadius: 0,
+    fill: true,
+    tension: 0.3
+  }]},
+  options: { ...chartDefaults, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, min: 0, suggestedMax: 100 } } }
+});
+
+const lossChart = new Chart(document.getElementById('lossChart'), {
+  type: 'bar',
+  data: { labels: [], datasets: [{
+    label: 'Packet Status',
+    data: [],
+    backgroundColor: [],
+    borderWidth: 0,
+    borderRadius: 2
+  }]},
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      y: { ...chartDefaults.scales.y, min: 0, max: 1, ticks: { ...chartDefaults.scales.y.ticks, callback: v => v === 1 ? 'OK' : v === 0 ? 'FAIL' : '' } }
+    }
+  }
+});
+
+function getQualLabel(q) {
+  if (q >= 90) return 'Excellent';
+  if (q >= 75) return 'Good';
+  if (q >= 50) return 'Degraded';
+  if (q >= 25) return 'Poor';
+  return 'Critical';
+}
+
+function getCardClass(q) {
+  if (q >= 75) return 'good';
+  if (q >= 40) return 'warn';
+  return 'bad';
+}
+
+let maxDuration = 1;
+
+async function update() {
+  try {
+    const res = await fetch('/api/data');
+    const data = await res.json();
+    const log = data.log;
+    const s = data.stats;
+
+    // Status bar
+    const bar = document.getElementById('statusBar');
+    const dot = document.getElementById('statusDot');
+    const label = document.getElementById('statusLabel');
+    const connected = !data.is_down;
+
+    bar.className = 'status-bar ' + (connected ? 'connected' : 'disconnected');
+    dot.style.background = connected ? '#00e676' : '#ff3d57';
+    label.className = 'status-label ' + (connected ? 'connected' : 'disconnected');
+    label.textContent = connected ? 'CONNECTED' : 'DISCONNECTED';
+
+    document.getElementById('targetIp').textContent = data.router_ip;
+    document.getElementById('footerIp').textContent = data.router_ip;
+    document.getElementById('uptimeStat').textContent = s.uptime + '%';
+    document.getElementById('lossStat').textContent = data.loss + '%';
+
+    // KPIs
+    document.getElementById('avgLat').innerHTML = s.avg_latency + '<span class="kpi-unit">ms</span>';
+    document.getElementById('latRange').textContent = `min ${s.min_latency} / max ${s.max_latency}`;
+    document.getElementById('jitter').innerHTML = s.jitter + '<span class="kpi-unit">ms</span>';
+    document.getElementById('lossVal').innerHTML = data.loss + '<span class="kpi-unit">%</span>';
+    document.getElementById('lossFrac').textContent = `${s.failed_pings} / ${s.total_pings} packets`;
+    document.getElementById('qualScore').innerHTML = s.quality_score + '<span class="kpi-unit">/100</span>';
+    document.getElementById('qualLabel').textContent = getQualLabel(s.quality_score);
+
+    const qualCard = document.getElementById('qualCard');
+    qualCard.className = 'kpi-card ' + getCardClass(s.quality_score);
+    document.getElementById('lossCard').className = 'kpi-card ' + (data.loss > 5 ? 'bad' : data.loss > 1 ? 'warn' : 'good');
+    document.getElementById('latCard').className = 'kpi-card ' + (s.avg_latency > 100 ? 'warn' : 'good');
+    document.getElementById('jitterCard').className = 'kpi-card ' + (s.jitter > 20 ? 'warn' : 'good');
+
+    // Latency chart
+    const recent = log.slice(-60);
+    latencyChart.data.labels = recent.map(x => x.time);
+    latencyChart.data.datasets[0].data = recent.map(x => x.status ? x.latency : null);
+    latencyChart.update('none');
+
+    // Loss chart
+    const lossRecent = log.slice(-60);
+    lossChart.data.labels = lossRecent.map(x => x.time);
+    lossChart.data.datasets[0].data = lossRecent.map(x => x.status);
+    lossChart.data.datasets[0].backgroundColor = lossRecent.map(x => x.status ? 'rgba(0,230,118,0.6)' : 'rgba(255,61,87,0.8)');
+    lossChart.update('none');
+
+    // Events table
+    const events = data.events;
+    document.getElementById('eventsCount').textContent = events.length + ' event' + (events.length !== 1 ? 's' : '');
+    if (events.length === 0) {
+      document.getElementById('eventsBody').innerHTML = '<div class="no-events">No interruptions recorded yet</div>';
+    } else {
+      maxDuration = Math.max(maxDuration, ...events.map(e => e.duration));
+      const rows = [...events].reverse().slice(0, 10).map(e => {
+        const pct = Math.min(100, (e.duration / maxDuration) * 100).toFixed(1);
+        return `<tr>
+          <td>${e.start}</td>
+          <td>${e.end}</td>
+          <td>
+            <div class="duration-bar">
+              <span style="color:#ff3d57;min-width:70px">${e.duration} ms</span>
+              <div class="duration-track"><div class="duration-fill" style="width:${pct}%"></div></div>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+      document.getElementById('eventsBody').innerHTML = `
+        <table>
+          <thead><tr><th>Start</th><th>End</th><th>Duration</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+  } catch (e) { console.error(e); }
+}
+
+setInterval(update, 500);
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NetWatch — Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #050a14; --surface: #0c1628; --surface2: #111d35;
+    --border: #1e3054; --nokia-blue: #005AFF; --nokia-blue-dim: rgba(0,90,255,0.15);
+    --accent-cyan: #00d4ff; --accent-green: #00e676;
+    --accent-red: #ff3d57; --accent-amber: #ffb300;
+    --text-primary: #e8f0ff; --text-secondary: #6b85b0;
+    --text-dim: #374f70;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'IBM Plex Sans', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text-primary); font-family:var(--font-sans); min-height:100vh; }
+  body::before {
+    content:''; position:fixed; inset:0;
+    background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,90,255,0.015) 2px,rgba(0,90,255,0.015) 4px);
+    pointer-events:none; z-index:0;
+  }
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 32px; border-bottom:1px solid var(--border);
+    background:rgba(5,10,20,0.95); position:sticky; top:0; z-index:100;
+    backdrop-filter:blur(12px);
+  }
+  .logo-area { display:flex; align-items:center; gap:14px; }
+  .nokia-wordmark { font-family:var(--font-sans); font-weight:700; font-size:18px; letter-spacing:0.15em; color:var(--text-primary); text-transform:uppercase; }
+  .logo-sep { width:1px; height:24px; background:var(--border); }
+  .product-name { font-family:var(--font-mono); font-size:12px; color:var(--nokia-blue); letter-spacing:0.1em; text-transform:uppercase; }
+  nav { display:flex; gap:4px; }
+  nav a { font-family:var(--font-mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-secondary); text-decoration:none; padding:7px 16px; border:1px solid transparent; border-radius:3px; transition:all 0.2s; }
+  nav a:hover { color:var(--text-primary); border-color:var(--border); }
+  nav a.active { color:var(--nokia-blue); border-color:var(--nokia-blue); background:var(--nokia-blue-dim); }
+  .clock { font-family:var(--font-mono); font-size:13px; color:var(--text-secondary); }
+
+  main { padding:28px 32px; position:relative; z-index:1; }
+  .page-title { font-size:11px; font-family:var(--font-mono); color:var(--text-dim); letter-spacing:0.12em; text-transform:uppercase; margin-bottom:6px; }
+  .page-heading { font-size:26px; font-weight:300; color:var(--text-primary); margin-bottom:28px; letter-spacing:-0.02em; }
+
+  .summary-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:24px; }
+  .sum-card { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:20px; }
+  .sum-label { font-family:var(--font-mono); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-dim); margin-bottom:10px; }
+  .sum-value { font-family:var(--font-mono); font-size:32px; font-weight:600; color:var(--text-primary); }
+  .sum-unit { font-size:14px; color:var(--text-secondary); }
+  .sum-sub { font-family:var(--font-mono); font-size:11px; color:var(--text-dim); margin-top:6px; }
+
+  .chart-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px; }
+  .chart-card { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:20px; }
+  .chart-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .chart-title { font-family:var(--font-mono); font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-secondary); }
+
+  .events-section { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:20px; }
+  .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+  .section-title { font-family:var(--font-mono); font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-secondary); }
+
+  .filter-bar { display:flex; gap:8px; }
+  .filter-btn { font-family:var(--font-mono); font-size:10px; letter-spacing:0.08em; text-transform:uppercase; padding:5px 12px; border:1px solid var(--border); border-radius:2px; background:transparent; color:var(--text-secondary); cursor:pointer; transition:all 0.2s; }
+  .filter-btn:hover { border-color:var(--nokia-blue); color:var(--nokia-blue); }
+  .filter-btn.active { border-color:var(--nokia-blue); color:var(--nokia-blue); background:var(--nokia-blue-dim); }
+
+  table { width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:12px; }
+  th { text-align:left; padding:8px 12px; color:var(--text-dim); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; border-bottom:1px solid var(--border); }
+  td { padding:11px 12px; color:var(--text-secondary); border-bottom:1px solid rgba(30,48,84,0.5); }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:rgba(0,90,255,0.04); }
+
+  .severity-dot { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:8px; }
+  .sev-low { background:var(--accent-amber); }
+  .sev-high { background:var(--accent-red); }
+
+  .no-events { text-align:center; padding:40px; color:var(--text-dim); font-size:12px; letter-spacing:0.05em; }
+  .ok-badge { color:var(--accent-green); font-size:13px; }
+
+  footer { padding:16px 32px; border-top:1px solid var(--border); display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); letter-spacing:0.08em; position:relative; z-index:1; }
+  .target-ip { color:var(--nokia-blue); }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo-area">
+    <span class="nokia-wordmark">Nokia</span>
+    <div class="logo-sep"></div>
+    <span class="product-name">NetWatch · Network Monitor</span>
+  </div>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/analysis" class="active">Analysis</a>
+    <a href="/metrics">Metrics</a>
+  </nav>
+  <div class="clock" id="clock">--:--:--</div>
+</header>
+
+<main>
+  <div class="page-title">Network Operations Center</div>
+  <div class="page-heading">Interruption Analysis</div>
+
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="sum-label">Total Interruptions</div>
+      <div class="sum-value" id="totalEvents">0</div>
+      <div class="sum-sub" id="eventRate">0.0 / hour</div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-label">Avg Duration</div>
+      <div class="sum-value" id="avgDur">--<span class="sum-unit">ms</span></div>
+      <div class="sum-sub" id="maxDur">max --</div>
+    </div>
+    <div class="sum-card">
+      <div class="sum-label">Total Downtime</div>
+      <div class="sum-value" id="totalDown">--<span class="sum-unit">ms</span></div>
+      <div class="sum-sub" id="downPct">-- of session</div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card">
+      <div class="chart-header"><span class="chart-title">Interruption Duration History (ms)</span></div>
+      <canvas id="durationChart" height="140"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><span class="chart-title">Cumulative Downtime (ms)</span></div>
+      <canvas id="cumulChart" height="140"></canvas>
+    </div>
+  </div>
+
+  <div class="events-section">
+    <div class="section-header">
+      <span class="section-title">Event Log</span>
+      <div class="filter-bar">
+        <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+        <button class="filter-btn" onclick="setFilter('high',this)">&gt;1000ms</button>
+        <button class="filter-btn" onclick="setFilter('low',this)">&lt;1000ms</button>
+      </div>
+    </div>
+    <div id="eventsBody"></div>
+  </div>
+</main>
+
+<footer>
+  <span>Nokia Industrial Network Monitor · Internal Use Only</span>
+  <span>Auto-refreshes every 2s · <span class="target-ip" id="footerIp">--</span></span>
+</footer>
+
+<script>
+setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB'); }, 1000);
+
+const chartOpts = {
+  responsive:true, animation:false,
+  plugins:{ legend:{display:false} },
+  scales:{
+    x:{ ticks:{color:'#374f70',font:{family:'IBM Plex Mono',size:9},maxTicksLimit:6}, grid:{color:'rgba(30,48,84,0.5)'} },
+    y:{ ticks:{color:'#374f70',font:{family:'IBM Plex Mono',size:9}}, grid:{color:'rgba(30,48,84,0.5)'}, min:0 }
+  }
+};
+
+const durChart = new Chart(document.getElementById('durationChart'), {
+  type:'bar', data:{labels:[],datasets:[{data:[],backgroundColor:'rgba(255,61,87,0.55)',borderColor:'rgba(255,61,87,0.9)',borderWidth:1,borderRadius:2}]},
+  options:{...chartOpts}
+});
+
+const cumulChart = new Chart(document.getElementById('cumulChart'), {
+  type:'line', data:{labels:[],datasets:[{data:[],borderColor:'#ffb300',backgroundColor:'rgba(255,179,0,0.08)',borderWidth:2,fill:true,pointRadius:3,pointBackgroundColor:'#ffb300',tension:0.3}]},
+  options:{...chartOpts}
+});
+
+let allEvents = [];
+let currentFilter = 'all';
+
+function setFilter(f, btn) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable();
+}
+
+function getSeverity(d) { return d >= 1000 ? 'high' : 'low'; }
+
+function renderTable() {
+  const filtered = allEvents.filter(e => {
+    if (currentFilter === 'high') return e.duration >= 1000;
+    if (currentFilter === 'low') return e.duration < 1000;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    document.getElementById('eventsBody').innerHTML =
+      allEvents.length === 0
+        ? '<div class="no-events"><span class="ok-badge">✓</span> No interruptions recorded · Network is stable</div>'
+        : '<div class="no-events">No events match the current filter</div>';
+    return;
+  }
+
+  const rows = [...filtered].reverse().map((e, i) => {
+    const sev = getSeverity(e.duration);
+    return `<tr>
+      <td><span style="color:var(--text-dim);font-size:10px">#${filtered.length - i}</span></td>
+      <td>${e.start}</td>
+      <td>${e.end}</td>
+      <td><span class="severity-dot sev-${sev}"></span>${e.duration.toLocaleString()} ms</td>
+      <td style="color:${sev==='high'?'var(--accent-red)':'var(--accent-amber)'}">${sev.toUpperCase()}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('eventsBody').innerHTML = `
+    <table>
+      <thead><tr><th>#</th><th>Start</th><th>End</th><th>Duration</th><th>Severity</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+async function update() {
+  try {
+    const res = await fetch('/api/data');
+    const data = await res.json();
+    allEvents = data.events;
+    const s = data.stats;
+    document.getElementById('footerIp').textContent = data.router_ip;
+
+    document.getElementById('totalEvents').textContent = allEvents.length;
+
+    if (allEvents.length > 0) {
+      const durations = allEvents.map(e => e.duration);
+      const avg = (durations.reduce((a,b)=>a+b,0)/durations.length).toFixed(0);
+      const max = Math.max(...durations).toFixed(0);
+      const total = durations.reduce((a,b)=>a+b,0);
+
+      document.getElementById('avgDur').innerHTML = avg + '<span class="sum-unit">ms</span>';
+      document.getElementById('maxDur').textContent = 'max ' + max + 'ms';
+      document.getElementById('totalDown').innerHTML = total.toLocaleString() + '<span class="sum-unit">ms</span>';
+
+      // Duration chart
+      const labels = allEvents.map((e,i) => '#'+(i+1));
+      durChart.data.labels = labels;
+      durChart.data.datasets[0].data = durations;
+      durChart.data.datasets[0].backgroundColor = durations.map(d => d>=1000 ? 'rgba(255,61,87,0.6)' : 'rgba(255,179,0,0.5)');
+      durChart.update('none');
+
+      // Cumulative chart
+      let cum = 0;
+      const cumData = durations.map(d => { cum += d; return cum; });
+      cumulChart.data.labels = labels;
+      cumulChart.data.datasets[0].data = cumData;
+      cumulChart.update('none');
+    }
+
+    // Event rate (per hour, based on session duration from total_pings × 0.5s)
+    const sessionSec = s.total_pings * 0.5;
+    const rate = sessionSec > 0 ? ((allEvents.length / sessionSec) * 3600).toFixed(1) : '0.0';
+    document.getElementById('eventRate').textContent = rate + ' / hour';
+
+    const totalDown = allEvents.reduce((a,e)=>a+e.duration,0);
+    const sessionMs = sessionSec * 1000;
+    const pct = sessionMs > 0 ? ((totalDown/sessionMs)*100).toFixed(2) : '0.00';
+    document.getElementById('downPct').textContent = pct + '% of session';
+
+    renderTable();
+  } catch(e) { console.error(e); }
+}
+
+setInterval(update, 2000);
+update();
+</script>
+</body>
+</html>
